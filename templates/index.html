@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Agent Task Planner</title>
+  <style>
+    /* =====================================================================
+       Reset & base
+    ===================================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #0d1117;
+      --surface:      #161b22;
+      --surface2:     #21262d;
+      --border:       #30363d;
+      --accent:       #58a6ff;
+      --accent2:      #3fb950;
+      --warn:         #d29922;
+      --danger:       #f85149;
+      --text:         #c9d1d9;
+      --text-muted:   #8b949e;
+      --text-bright:  #f0f6fc;
+      --planner-clr:  #a371f7;
+      --executor-clr: #58a6ff;
+      --validator-clr:#3fb950;
+      --radius:       10px;
+      --shadow:       0 4px 24px rgba(0,0,0,.45);
+    }
+
+    html { font-size: 15px; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+      padding: 2rem 1rem 4rem;
+    }
+
+    a { color: var(--accent); }
+
+    /* =====================================================================
+       Layout
+    ===================================================================== */
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    /* =====================================================================
+       Header
+    ===================================================================== */
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--text-bright);
+      letter-spacing: -0.5px;
+    }
+    header h1 span { color: var(--accent); }
+    header p {
+      color: var(--text-muted);
+      margin-top: .4rem;
+      font-size: .95rem;
+    }
+
+    /* =====================================================================
+       Goal form
+    ===================================================================== */
+    .goal-form {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 2rem;
+    }
+    .goal-form label {
+      display: block;
+      font-weight: 600;
+      color: var(--text-bright);
+      margin-bottom: .6rem;
+      font-size: .95rem;
+    }
+    .goal-form .input-row {
+      display: flex;
+      gap: .75rem;
+    }
+    .goal-form textarea {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-bright);
+      font-size: 1rem;
+      padding: .75rem 1rem;
+      resize: vertical;
+      min-height: 68px;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .goal-form textarea:focus {
+      border-color: var(--accent);
+    }
+    .goal-form textarea::placeholder { color: var(--text-muted); }
+    .btn-run {
+      background: var(--accent);
+      color: #0d1117;
+      border: none;
+      border-radius: 8px;
+      font-size: .95rem;
+      font-weight: 700;
+      padding: .75rem 1.4rem;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+      white-space: nowrap;
+      align-self: flex-end;
+    }
+    .btn-run:hover  { opacity: .85; }
+    .btn-run:active { transform: scale(.97); }
+    .btn-run:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* =====================================================================
+       Pipeline canvas
+    ===================================================================== */
+    #pipeline {
+      display: none;   /* shown once a run starts */
+    }
+
+    .pipeline-title {
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+
+    /* ---- flow row -------------------------------------------------------- */
+    .flow-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-bottom: 2rem;
+    }
+    .flow-arrow {
+      color: var(--text-muted);
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    /* ---- pipeline node --------------------------------------------------- */
+    .node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: .35rem;
+      min-width: 80px;
+    }
+    .node-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      transition: border-color .4s, box-shadow .4s, background .4s;
+      flex-shrink: 0;
+    }
+    .node-label {
+      font-size: .72rem;
+      color: var(--text-muted);
+      text-align: center;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+
+    /* States */
+    .node.active .node-icon {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(88,166,255,.25);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    .node.done .node-icon {
+      border-color: var(--accent2);
+      background: rgba(63,185,80,.1);
+      box-shadow: 0 0 0 3px rgba(63,185,80,.2);
+    }
+    .node.error .node-icon {
+      border-color: var(--danger);
+      background: rgba(248,81,73,.1);
+    }
+
+    /* Colour tints for agent types */
+    .node.planner-node.active .node-icon  { border-color: var(--planner-clr); box-shadow: 0 0 0 4px rgba(163,113,247,.25); }
+    .node.planner-node.done   .node-icon  { border-color: var(--planner-clr); background: rgba(163,113,247,.1); box-shadow: 0 0 0 3px rgba(163,113,247,.2); }
+    .node.executor-node.active .node-icon { border-color: var(--executor-clr); box-shadow: 0 0 0 4px rgba(88,166,255,.25); }
+    .node.executor-node.done   .node-icon { border-color: var(--executor-clr); background: rgba(88,166,255,.1); box-shadow: 0 0 0 3px rgba(88,166,255,.2); }
+    .node.validator-node.active .node-icon { border-color: var(--validator-clr); box-shadow: 0 0 0 4px rgba(63,185,80,.25); }
+    .node.validator-node.done   .node-icon { border-color: var(--validator-clr); background: rgba(63,185,80,.1); box-shadow: 0 0 0 3px rgba(63,185,80,.2); }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 4px rgba(88,166,255,.25); }
+      50%       { box-shadow: 0 0 0 8px rgba(88,166,255,.1); }
+    }
+
+    /* =====================================================================
+       Steps list
+    ===================================================================== */
+    .steps-section { margin-bottom: 2rem; }
+    .steps-section h3 {
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-bottom: .75rem;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      margin-bottom: .6rem;
+      transition: border-color .3s;
+    }
+    .step-card.active {
+      border-left-color: var(--executor-clr);
+      box-shadow: 0 0 0 1px rgba(88,166,255,.15);
+    }
+    .step-card.done {
+      border-left-color: var(--accent2);
+    }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      margin-bottom: .35rem;
+    }
+    .step-badge {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: .7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .step-card.active .step-badge { background: rgba(88,166,255,.15); border-color: var(--executor-clr); color: var(--executor-clr); }
+    .step-card.done  .step-badge { background: rgba(63,185,80,.12); border-color: var(--accent2); color: var(--accent2); }
+
+    .step-task {
+      font-weight: 600;
+      color: var(--text-bright);
+      font-size: .95rem;
+    }
+    .step-desc {
+      font-size: .85rem;
+      color: var(--text-muted);
+      margin-bottom: .4rem;
+    }
+
+    .step-result {
+      font-size: .85rem;
+      color: var(--text);
+      background: var(--surface2);
+      border-radius: 6px;
+      padding: .6rem .8rem;
+      margin-top: .5rem;
+      border-left: 2px solid var(--accent2);
+      display: none;  /* shown after result arrives */
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .step-result.visible { display: block; }
+
+    .step-spinner {
+      display: none;
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--border);
+      border-top-color: var(--executor-clr);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      flex-shrink: 0;
+    }
+    .step-card.active .step-spinner { display: inline-block; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* =====================================================================
+       Validation card
+    ===================================================================== */
+    .validation-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.4rem;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    .validation-card.visible { display: block; }
+
+    .validation-header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    .validation-header h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-bright);
+    }
+
+    .score-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      font-size: 1.5rem;
+      font-weight: 800;
+      padding: .3rem .8rem;
+      border-radius: 8px;
+      line-height: 1;
+    }
+    .score-badge.green  { background: rgba(63,185,80,.15);  color: var(--accent2);  border: 1px solid rgba(63,185,80,.35); }
+    .score-badge.yellow { background: rgba(210,153,34,.15); color: var(--warn);     border: 1px solid rgba(210,153,34,.35); }
+    .score-badge.red    { background: rgba(248,81,73,.15);  color: var(--danger);   border: 1px solid rgba(248,81,73,.35); }
+
+    .passed-pill {
+      font-size: .75rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 100px;
+    }
+    .passed-pill.pass { background: rgba(63,185,80,.2);  color: var(--accent2); }
+    .passed-pill.fail { background: rgba(248,81,73,.2);  color: var(--danger); }
+
+    .validation-feedback {
+      font-size: .9rem;
+      color: var(--text);
+      line-height: 1.7;
+      border-top: 1px solid var(--border);
+      padding-top: .9rem;
+      margin-top: .5rem;
+    }
+
+    /* =====================================================================
+       Status bar
+    ===================================================================== */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      font-size: .85rem;
+      color: var(--text-muted);
+      margin-bottom: 1.4rem;
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .status-dot.running  { background: var(--accent);  animation: blink 1s ease-in-out infinite; }
+    .status-dot.done     { background: var(--accent2); animation: none; }
+    .status-dot.error    { background: var(--danger);  animation: none; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* =====================================================================
+       Error banner
+    ===================================================================== */
+    .error-banner {
+      background: rgba(248,81,73,.1);
+      border: 1px solid rgba(248,81,73,.4);
+      border-radius: var(--radius);
+      padding: 1rem 1.2rem;
+      color: var(--danger);
+      font-size: .9rem;
+      display: none;
+      margin-top: 1rem;
+    }
+    .error-banner.visible { display: block; }
+
+    /* =====================================================================
+       Responsive tweaks
+    ===================================================================== */
+    @media (max-width: 540px) {
+      .goal-form .input-row { flex-direction: column; }
+      .btn-run { width: 100%; }
+      header h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- Header                                                               -->
+  <!-- ------------------------------------------------------------------ -->
+  <header>
+    <h1>🤖 Multi-Agent Task <span>Planner</span></h1>
+    <p>Enter a goal and watch three Claude agents plan, execute, and validate it in real time.</p>
+  </header>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- Goal form                                                            -->
+  <!-- ------------------------------------------------------------------ -->
+  <div class="goal-form">
+    <label for="goal-input">What would you like to accomplish?</label>
+    <div class="input-row">
+      <textarea
+        id="goal-input"
+        placeholder="e.g. Build a simple REST API for a to-do list application using Python and FastAPI"
+        rows="3"
+      ></textarea>
+      <button class="btn-run" id="run-btn" onclick="startRun()">▶ Run</button>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------ -->
+  <!-- Pipeline canvas (hidden until run starts)                           -->
+  <!-- ------------------------------------------------------------------ -->
+  <div id="pipeline">
+
+    <!-- Status bar -->
+    <div class="status-bar">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">Initialising…</span>
+    </div>
+
+    <!-- Flow diagram -->
+    <p class="pipeline-title">Pipeline</p>
+    <div class="flow-row" id="flow-row">
+      <!-- Planner node (static) -->
+      <div class="node planner-node" id="node-planner">
+        <div class="node-icon">🧠</div>
+        <span class="node-label">Planner</span>
+      </div>
+      <!-- Executor nodes + validator injected dynamically -->
+    </div>
+
+    <!-- Steps list -->
+    <div class="steps-section" id="steps-section" style="display:none">
+      <h3>Steps</h3>
+      <div id="steps-list"></div>
+    </div>
+
+    <!-- Validation result -->
+    <div class="validation-card" id="validation-card">
+      <div class="validation-header">
+        <h3>Validation</h3>
+        <div class="score-badge" id="score-badge">—</div>
+        <span class="passed-pill" id="passed-pill">—</span>
+      </div>
+      <div class="validation-feedback" id="validation-feedback"></div>
+    </div>
+
+    <!-- Error banner -->
+    <div class="error-banner" id="error-banner"></div>
+
+  </div><!-- /pipeline -->
+
+</div><!-- /container -->
+
+<script>
+/* ========================================================================
+   State
+   ====================================================================== */
+let es = null;          // EventSource
+let currentRunId = null;
+let stepNodes = [];     // [{id, el}]  — executor nodes in the flow row
+let planSteps = [];     // Step objects from the planner
+
+/* ========================================================================
+   DOM helpers
+   ====================================================================== */
+const $ = id => document.getElementById(id);
+
+function setStatus(text, state /* 'running'|'done'|'error'|'' */) {
+  $('status-text').textContent = text;
+  const dot = $('status-dot');
+  dot.className = 'status-dot' + (state ? ' ' + state : '');
+}
+
+function showPipeline() {
+  $('pipeline').style.display = 'block';
+}
+
+function setNodeState(nodeEl, state /* 'active'|'done'|'error' */) {
+  nodeEl.classList.remove('active', 'done', 'error');
+  if (state) nodeEl.classList.add(state);
+}
+
+/* ========================================================================
+   Build the executor + validator nodes in the flow row
+   ====================================================================== */
+function buildFlowNodes(steps) {
+  const row = $('flow-row');
+
+  // Remove any previously injected nodes (re-run scenario)
+  row.querySelectorAll('.injected').forEach(n => n.remove());
+
+  stepNodes = [];
+
+  steps.forEach((step, idx) => {
+    // Arrow
+    const arrow = document.createElement('span');
+    arrow.className = 'flow-arrow injected';
+    arrow.textContent = '→';
+    row.appendChild(arrow);
+
+    // Node
+    const node = document.createElement('div');
+    node.className = 'node executor-node injected';
+    node.id = `node-step-${step.id}`;
+    node.innerHTML = `
+      <div class="node-icon">⚙️</div>
+      <span class="node-label">Step ${step.id}</span>
+    `;
+    row.appendChild(node);
+    stepNodes.push({ id: step.id, el: node });
+  });
+
+  // Validator node
+  const arrowV = document.createElement('span');
+  arrowV.className = 'flow-arrow injected';
+  arrowV.textContent = '→';
+  row.appendChild(arrowV);
+
+  const nodeV = document.createElement('div');
+  nodeV.className = 'node validator-node injected';
+  nodeV.id = 'node-validator';
+  nodeV.innerHTML = `
+    <div class="node-icon">✅</div>
+    <span class="node-label">Validator</span>
+  `;
+  row.appendChild(nodeV);
+}
+
+/* ========================================================================
+   Build step cards
+   ====================================================================== */
+function buildStepCards(steps) {
+  const list = $('steps-list');
+  list.innerHTML = '';
+  steps.forEach(step => {
+    const card = document.createElement('div');
+    card.className = 'step-card';
+    card.id = `step-card-${step.id}`;
+    card.innerHTML = `
+      <div class="step-header">
+        <span class="step-badge">Step ${step.id}</span>
+        <span class="step-task">${escHtml(step.task)}</span>
+        <span class="step-spinner"></span>
+      </div>
+      <div class="step-desc">${escHtml(step.description)}</div>
+      <div class="step-result" id="step-result-${step.id}"></div>
+    `;
+    list.appendChild(card);
+  });
+  $('steps-section').style.display = 'block';
+}
+
+/* ========================================================================
+   Activate a step (show spinner, highlight node)
+   ====================================================================== */
+function activateStep(stepId) {
+  const card = $(`step-card-${stepId}`);
+  if (card) { card.classList.remove('done'); card.classList.add('active'); }
+
+  const nodeEntry = stepNodes.find(n => n.id === stepId);
+  if (nodeEntry) setNodeState(nodeEntry.el, 'active');
+}
+
+/* ========================================================================
+   Complete a step
+   ====================================================================== */
+function completeStep(stepId, result) {
+  const card = $(`step-card-${stepId}`);
+  if (card) {
+    card.classList.remove('active');
+    card.classList.add('done');
+  }
+
+  const resultEl = $(`step-result-${stepId}`);
+  if (resultEl) {
+    resultEl.textContent = result;
+    resultEl.classList.add('visible');
+  }
+
+  const nodeEntry = stepNodes.find(n => n.id === stepId);
+  if (nodeEntry) setNodeState(nodeEntry.el, 'done');
+
+  // Activate next step (if any)
+  const currentIdx = planSteps.findIndex(s => s.id === stepId);
+  if (currentIdx !== -1 && currentIdx + 1 < planSteps.length) {
+    activateStep(planSteps[currentIdx + 1].id);
+  }
+}
+
+/* ========================================================================
+   Show validation result
+   ====================================================================== */
+function showValidation(data) {
+  setNodeState($('node-validator'), 'done');
+
+  const score = parseFloat(data.score);
+  const badge = $('score-badge');
+  badge.textContent = score.toFixed(1) + ' / 10';
+  if (score >= 7)      badge.className = 'score-badge green';
+  else if (score >= 4) badge.className = 'score-badge yellow';
+  else                 badge.className = 'score-badge red';
+
+  const pill = $('passed-pill');
+  if (data.passed) {
+    pill.textContent = '✓ Passed';
+    pill.className = 'passed-pill pass';
+  } else {
+    pill.textContent = '✗ Failed';
+    pill.className = 'passed-pill fail';
+  }
+
+  $('validation-feedback').textContent = data.feedback;
+  $('validation-card').classList.add('visible');
+}
+
+/* ========================================================================
+   SSE handler
+   ====================================================================== */
+function handleEvent(type, data) {
+  switch (type) {
+
+    case 'status':
+      {
+        const labels = {
+          pending:    'Initialising…',
+          planning:   'Planning — breaking goal into steps…',
+          executing:  'Executing steps…',
+          validating: 'Validating results…',
+          done:       'Completed!',
+          error:      'Error',
+        };
+        const state = ['done','error'].includes(data.status) ? data.status : 'running';
+        setStatus(labels[data.status] || data.status, state);
+
+        if (data.status === 'planning') {
+          setNodeState($('node-planner'), 'active');
+        } else if (data.status === 'validating') {
+          setNodeState($('node-validator'), 'active');
+        }
+      }
+      break;
+
+    case 'steps':
+      planSteps = data.steps;
+      setNodeState($('node-planner'), 'done');
+      buildFlowNodes(data.steps);
+      buildStepCards(data.steps);
+      // Activate the first step
+      if (data.steps.length > 0) activateStep(data.steps[0].id);
+      break;
+
+    case 'step_result':
+      completeStep(data.step_id, data.result);
+      break;
+
+    case 'validation':
+      showValidation(data);
+      break;
+
+    case 'done':
+      setStatus('All done! 🎉', 'done');
+      closeSSE();
+      $('run-btn').disabled = false;
+      break;
+
+    case 'error':
+      setStatus('Error', 'error');
+      showError(data.message || 'An unknown error occurred.');
+      closeSSE();
+      $('run-btn').disabled = false;
+      break;
+  }
+}
+
+/* ========================================================================
+   Start a run
+   ====================================================================== */
+async function startRun() {
+  const goal = $('goal-input').value.trim();
+  if (!goal) {
+    $('goal-input').focus();
+    return;
+  }
+
+  // Reset UI
+  closeSSE();
+  resetPipeline();
+  showPipeline();
+
+  $('run-btn').disabled = true;
+  setStatus('Starting…', 'running');
+
+  let runId;
+  try {
+    const res = await fetch('/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ goal }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    const body = await res.json();
+    runId = body.run_id;
+    currentRunId = runId;
+  } catch (err) {
+    setStatus('Failed to start run', 'error');
+    showError(String(err));
+    $('run-btn').disabled = false;
+    return;
+  }
+
+  // Open SSE stream
+  es = new EventSource(`/status/${runId}`);
+
+  // Named event types
+  ['status','steps','step_result','validation','done','error'].forEach(evt => {
+    es.addEventListener(evt, e => {
+      try { handleEvent(evt, JSON.parse(e.data)); }
+      catch(ex) { console.error('SSE parse error', ex, e.data); }
+    });
+  });
+
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED) return; // normal close
+    console.warn('SSE connection error');
+  };
+}
+
+/* ========================================================================
+   Helpers
+   ====================================================================== */
+function closeSSE() {
+  if (es) { es.close(); es = null; }
+}
+
+function resetPipeline() {
+  planSteps = [];
+  stepNodes = [];
+
+  // Flow row — remove injected nodes
+  $('flow-row').querySelectorAll('.injected').forEach(n => n.remove());
+  setNodeState($('node-planner'), '');
+
+  $('steps-section').style.display = 'none';
+  $('steps-list').innerHTML = '';
+
+  const vc = $('validation-card');
+  vc.classList.remove('visible');
+
+  $('error-banner').classList.remove('visible');
+  $('error-banner').textContent = '';
+}
+
+function showError(msg) {
+  const b = $('error-banner');
+  b.textContent = '⚠ ' + msg;
+  b.classList.add('visible');
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+/* Submit on Ctrl/Cmd+Enter */
+$('goal-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) startRun();
+});
+</script>
+</body>
+</html>
