@@ -1,23 +1,33 @@
 """
 ExecutorAgent — carries out a single step from the plan.
 
-Each step gets its own Claude call.  The system prompt is cached with
-cache_control={"type": "ephemeral"}.
+Two modes:
+  * **JSON-only** (legacy):     no tools, single Claude call returning JSON.
+  * **Tool-use** (new):         Anthropic tool-use loop that lets the model
+                                call any tool from ``tools.TOOLS``.
+
+The orchestrator selects the mode based on ``RunRequest.mode``. Both paths
+keep the cached system prompt and the same JSON output schema.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import Any, Callable, List, Optional
 
 import anthropic
 
-from models import ExecutorInput, ExecutorOutput
+from cost_tracker import record_call
+from models import ExecutorInput, ExecutorOutput, ToolCall, ToolResult
+from prompts import load_prompt
+from retry import with_retry
+from tools import TOOLS, anthropic_tools, invoke_tool
 
 logger = logging.getLogger(__name__)
 
-_SYSTEM_PROMPT = """\
+# Legacy system prompt kept for back-compat with the original /run flow.
+_LEGACY_SYSTEM_PROMPT = """\
 You are a meticulous task-execution agent.  You receive a single step from
 a larger plan and you must simulate performing that step, then report the
 outcome.
@@ -41,27 +51,17 @@ Rules you must follow:
 
 
 class ExecutorAgent:
-    """Calls Claude once per step to simulate execution and return results."""
+    """Executes one step. Defaults to JSON-only mode."""
 
     MODEL = "claude-sonnet-4-6"
+    MAX_TOOL_HOPS = 6
 
     def __init__(self) -> None:
         self._client = anthropic.Anthropic()
 
-    def run(self, input_data: dict[str, Any]) -> dict[str, Any]:
-        """
-        Parameters
-        ----------
-        input_data : dict
-            Must contain:
-              - "step"  : dict with keys id, task, description
-              - "goal"  : str  (the original top-level goal for context)
+    # ---------------- legacy JSON-only path ----------------
 
-        Returns
-        -------
-        dict
-            {"step_id": int, "result": str, "status": str}
-        """
+    def run(self, input_data: dict[str, Any]) -> dict[str, Any]:
         executor_input = ExecutorInput(**input_data)
         step = executor_input.step
 
@@ -74,34 +74,116 @@ class ExecutorAgent:
             "Execute this step and return the result as JSON."
         )
 
-        logger.info(
-            "ExecutorAgent: executing step %d — %s", step.id, step.task
-        )
+        logger.info("ExecutorAgent: executing step %d — %s", step.id, step.task)
 
-        response = self._client.messages.create(
+        response = with_retry(self._client.messages.create, op_name="executor.create")(
             model=self.MODEL,
             max_tokens=1024,
-            system=[
-                {
-                    "type": "text",
-                    "text": _SYSTEM_PROMPT,
-                    "cache_control": {"type": "ephemeral"},
-                }
-            ],
-            messages=[
-                {"role": "user", "content": user_message}
-            ],
+            system=[{
+                "type": "text",
+                "text": _LEGACY_SYSTEM_PROMPT,
+                "cache_control": {"type": "ephemeral"},
+            }],
+            messages=[{"role": "user", "content": user_message}],
         )
 
         raw_text = response.content[0].text.strip()
-        logger.debug("ExecutorAgent step %d raw response: %s", step.id, raw_text)
-
         parsed = json.loads(raw_text)
-        output = ExecutorOutput(**parsed)
+        return ExecutorOutput(**parsed).model_dump()
 
-        logger.info(
-            "ExecutorAgent: step %d completed with status=%s",
-            output.step_id,
-            output.status,
-        )
-        return output.model_dump()
+    # ---------------- tool-use path ----------------
+
+    def run_with_tools(
+        self,
+        input_data: dict[str, Any],
+        *,
+        run_id: str,
+        tools_enabled: Optional[List[str]] = None,
+        on_tool_call: Optional[Callable[[ToolCall, ToolResult], None]] = None,
+    ) -> dict[str, Any]:
+        """Run with the Anthropic tool-use loop, allowing the model to call tools."""
+        executor_input = ExecutorInput(**input_data)
+        step = executor_input.step
+        system_prompt = load_prompt("executor")
+
+        tool_specs = anthropic_tools(tools_enabled or list(TOOLS.keys()))
+        tool_calls_made: List[ToolCall] = []
+
+        messages: List[dict[str, Any]] = [{
+            "role": "user",
+            "content": (
+                f"Overall goal: {executor_input.goal}\n\n"
+                f"Step #{step.id}: {step.task}\n"
+                f"Description: {step.description}\n\n"
+                "Execute this step. Use tools if helpful, then return your final JSON."
+            ),
+        }]
+
+        for hop in range(self.MAX_TOOL_HOPS):
+            response = with_retry(self._client.messages.create, op_name="executor.tools")(
+                model=self.MODEL,
+                max_tokens=2048,
+                tools=tool_specs,
+                system=[{
+                    "type": "text",
+                    "text": system_prompt,
+                    "cache_control": {"type": "ephemeral"},
+                }],
+                messages=messages,
+            )
+            try:
+                record_call(run_id, "executor", response)
+            except Exception:  # noqa: BLE001
+                logger.exception("cost record failed")
+
+            if response.stop_reason != "tool_use":
+                # Final assistant text — parse JSON.
+                text = "".join(
+                    b.text for b in response.content if getattr(b, "type", None) == "text"
+                ).strip()
+                try:
+                    parsed = json.loads(text)
+                except json.JSONDecodeError:
+                    # graceful fallback
+                    parsed = {"step_id": step.id, "result": text, "status": "done"}
+                out = ExecutorOutput(**parsed)
+                out.tool_calls = tool_calls_made
+                return out.model_dump()
+
+            # Process each tool_use block
+            assistant_blocks = response.content
+            messages.append({"role": "assistant", "content": assistant_blocks})
+
+            tool_results_blocks = []
+            for block in assistant_blocks:
+                if getattr(block, "type", None) != "tool_use":
+                    continue
+                call = ToolCall(
+                    tool_name=block.name,
+                    arguments=dict(block.input or {}),
+                    call_id=block.id,
+                )
+                tool_calls_made.append(call)
+                result = invoke_tool(block.name, call.arguments)
+                result.call_id = block.id
+                if on_tool_call is not None:
+                    try:
+                        on_tool_call(call, result)
+                    except Exception:  # noqa: BLE001
+                        logger.exception("on_tool_call hook failed")
+                tool_results_blocks.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": json.dumps(result.output if result.ok else {"error": result.error}),
+                    "is_error": (not result.ok),
+                })
+
+            messages.append({"role": "user", "content": tool_results_blocks})
+
+        # Hop budget exhausted
+        return ExecutorOutput(
+            step_id=step.id,
+            result="Tool-use hop budget exhausted before producing a final answer.",
+            status="error",
+            tool_calls=tool_calls_made,
+        ).model_dump()
