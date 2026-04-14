@@ -1,5 +1,13 @@
 fastapi
-uvicorn
+uvicorn[standard]
 anthropic
-pydantic
+pydantic>=2.0
+pydantic-settings>=2.0
 python-multipart
+httpx
+beautifulsoup4
+lxml
+sympy
+pytest
+pytest-asyncio
+ruff
