@@ -61,7 +61,7 @@ def with_retry(
     def decorator(target: Callable[..., Any]) -> Callable[..., Any]:
         retries = max_retries if max_retries is not None else settings.MAX_RETRIES
         delay = base_delay if base_delay is not None else settings.RETRY_BASE_DELAY
-        name = op_name or target.__name__
+        name = op_name or getattr(target, "__name__", "anonymous")
 
         @functools.wraps(target)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
