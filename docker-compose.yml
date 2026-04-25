@@ -1,0 +1,20 @@
+version: "3.9"
+services:
+  planner:
+    build: .
+    image: ai-multi-agent-planner:latest
+    ports:
+      - "8000:8000"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - MODEL=claude-sonnet-4-6
+      - DATABASE_URL=sqlite:////data/planner.db
+      - WORKSPACE_DIR=/data/workspace
+      - LOG_LEVEL=INFO
+      - MAX_PARALLEL_STEPS=4
+      - MAX_RETRIES=3
+      - COST_BUDGET_USD=5
+    volumes:
+      - planner-data:/data
+volumes:
+  planner-data:
