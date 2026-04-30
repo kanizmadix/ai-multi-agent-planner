@@ -1,80 +1,145 @@
 # AI Multi-Agent Task Planner
 
-Enter any goal → **3 AI agents** run in sequence → live progress streams to your browser via SSE. Each agent communicates through structured JSON. Powered by **Claude claude-sonnet-4-6**.
+Enterprise-grade multi-agent system for goal decomposition, parallel execution, validation and replay — powered by **Claude Sonnet 4.6** with prompt caching, tool use, retries and cost tracking.
+
+## Architecture
+
+```
+                ┌──────────────┐
+   user goal →  │  Researcher  │ ── tools: web_fetch, calculator, current_time
+                └──────┬───────┘
+                       ▼
+                ┌──────────────┐         ┌──────────────┐
+                │   Planner    │ ──────▶ │    Critic    │
+                └──────┬───────┘   plan  └──────┬───────┘
+                       │                          │ score < 7
+                       │                          ▼
+                       │                  ┌──────────────┐
+                       │     ◀────────────│   Reviser    │
+                       │   revised plan   └──────────────┘
+                       ▼
+                ┌──────────────────────────────┐
+                │  Parallel DAG Executor       │ ── tools: web_fetch, calculator,
+                │  (asyncio.gather + retries)  │           file_*, list_dir,
+                └──────┬───────────────────────┘           current_time, python_eval
+                       ▼
+                ┌──────────────┐    fail    ┌──────────────┐
+                │  Validator   │ ─────────▶ │   Reviser    │ → re-run executor
+                └──────┬───────┘            └──────────────┘
+                       │ pass
+                       ▼
+                     done
+```
+
+## Modes
+
+| Mode  | Pipeline                                                                                  |
+|-------|--------------------------------------------------------------------------------------------|
+| fast  | Planner → Executor (sequential) → Validator. Backwards-compatible with the original demo. |
+| full  | Researcher → Planner → Critic [→ Reviser] → Parallel Executor → Validator [→ Reviser]     |
+
+Toggle the mode in the UI or via `POST /run {"mode": "full"}`.
 
 ## Agents
 
-| Agent | Role | Claude Calls |
-|-------|------|-------------|
-| **Planner** | Decomposes goal into 3–8 ordered steps | 1 |
-| **Executor** | Executes each step, returns result + status | N (one per step) |
-| **Validator** | Reviews all results, gives score + feedback | 1 |
+- **Researcher** — uses `web_fetch` (and friends) to gather facts before planning.
+- **Planner** — produces a 3-8 step DAG with `depends_on` edges.
+- **Critic** — scores the plan 0-10 and triggers revision when score < 7.
+- **Reviser** — rewrites plans from critic or validator feedback.
+- **Executor** — runs each step; can call any tool from the registry mid-step.
+- **Validator** — final QA over the combined results.
 
-## Features
-- SSE live streaming — watch the pipeline run in real time
-- Agents communicate exclusively via structured JSON (Pydantic models)
-- Prompt caching on all agent system prompts
-- Async orchestration via FastAPI background tasks
-- Pass/fail validation with 0–100 quality score
+## Tools
 
-## Project Structure
-```
-ai-multi-agent-planner/
-├── main.py              # FastAPI — POST /run, GET /status/{run_id} (SSE)
-├── orchestrator.py      # Orchestrator — sequences agents, manages RunState
-├── models.py            # Pydantic models for inter-agent communication
-├── requirements.txt
-├── agents/
-│   ├── __init__.py
-│   ├── planner.py       # PlannerAgent — goal → JSON steps
-│   ├── executor.py      # ExecutorAgent — executes each step
-│   └── validator.py     # ValidatorAgent — reviews all results
-└── templates/
-    └── index.html       # Dark live-streaming UI with agent timeline
-```
+| Name           | Description                                                       |
+|----------------|-------------------------------------------------------------------|
+| `web_fetch`    | HTTP GET, strips HTML to clean text via BeautifulSoup.            |
+| `calculator`   | Safe math evaluation via Python `ast`.                            |
+| `file_read`    | Read text files inside the sandboxed `WORKSPACE_DIR`.             |
+| `file_write`   | Write text files inside the sandboxed `WORKSPACE_DIR`.            |
+| `list_dir`     | List a directory inside the sandbox.                              |
+| `current_time` | Return the current UTC timestamp (ISO-8601).                      |
+| `python_eval`  | Run a short Python snippet in an isolated subprocess with timeout.|
 
-## Setup & Run
+## Endpoints
+
+| Method | Path                       | Purpose                                       |
+|--------|----------------------------|-----------------------------------------------|
+| GET    | `/`                        | Single-page UI                                |
+| GET    | `/health`                  | Health probe                                  |
+| POST   | `/run`                     | Start a run (`goal`, `mode`, `tools_enabled`) |
+| GET    | `/status/{run_id}`         | SSE stream of run events                      |
+| GET    | `/runs`                    | List runs (filterable)                        |
+| GET    | `/runs/{id}`               | Run detail                                    |
+| DELETE | `/runs/{id}`               | Delete a run                                  |
+| GET    | `/runs/{id}/messages`      | Full agent conversation                       |
+| GET    | `/runs/{id}/cost`          | Cost breakdown                                |
+| POST   | `/runs/{id}/cancel`        | Cancel an in-flight run                       |
+| POST   | `/runs/{id}/replay`        | Replay (new run_id, same goal)                |
+| GET    | `/tools`                   | List available tools                          |
+| GET    | `/agents`                  | List available agents + descriptions          |
+
+### SSE events
+
+`status`, `research_done`, `steps`, `critique_done`, `revision_done`, `step_result`, `tool_call`, `validation`, `cost_update`, `done`, `error`.
+
+## Persistence
+
+SQLite-backed by default (`DATABASE_URL=sqlite:///./planner.db`). Tables:
+
+- `runs`, `run_steps`, `run_results`, `run_validations`
+- `run_messages` — full agent conversation log
+- `run_costs` — per-call usage and dollar amounts
+- `run_tools_used` — every tool invocation
+
+## Cost tracking
+
+Sonnet 4.6 pricing constants in `cost_tracker.py`. Each Claude call records
+`input_tokens`, `output_tokens`, `cache_creation_input_tokens` and
+`cache_read_input_tokens`. The orchestrator aborts if `COST_BUDGET_USD` is
+exceeded mid-run.
+
+## Setup
+
 ```bash
-pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...
-uvicorn main:app --reload --port 8000
-# Open http://localhost:8000
+cp .env.example .env
+# add your ANTHROPIC_API_KEY
+make install
+make run
 ```
 
-## API
-| Method | Endpoint | Body | Returns |
-|--------|----------|------|---------|
-| GET | `/` | — | HTML UI |
-| POST | `/run` | `{goal: string}` | `{run_id, status: "started"}` |
-| GET | `/status/{run_id}` | — | SSE stream |
+Or with Docker:
 
-## SSE Events
-```
-event: status      → {run_id, status, goal}
-event: steps       → {run_id, steps: [{id, task, description}]}
-event: step_result → {run_id, step_id, task, result, status}
-event: validation  → {run_id, passed, score, feedback, issues}
-event: done        → {run_id}
-event: error       → {run_id, message}
+```bash
+docker compose up --build
 ```
 
-## Agent Pipeline
-```
-POST /run (goal)
-  → Orchestrator.create_run() → run_id
-  → background: Orchestrator.execute(run_id)
-       PlannerAgent   → steps JSON
-       ExecutorAgent  × N → results JSON
-       ValidatorAgent → validation JSON
-  
-GET /status/{run_id}   (SSE)
-  → polls RUN_STORE every 250ms
-  → emits events as state changes
-  → terminates on done/error or 5-min timeout
+## Tests
+
+```bash
+make test
 ```
 
-## Tech Stack
-- **Backend:** FastAPI + Python 3.11+ (async, SSE)
-- **AI:** Anthropic Claude claude-sonnet-4-6 with prompt caching
-- **Validation:** Pydantic v2
-- **Frontend:** Vanilla HTML/CSS/JS with EventSource API
+27+ tests cover tools, storage, parallel DAG, cost tracker and retry.
+
+## Project layout
+
+```
+agents/         planner, executor, validator, researcher, critic, reviser
+prompts/        per-agent system prompt .txt files
+tests/          pytest suite
+templates/      dark-theme single-page UI
+config.py       pydantic-settings configuration
+logger.py       JSON logging with run_id correlation
+storage.py      SQLite persistence
+tools.py        tool registry
+parallel.py     DAG executor
+retry.py        exponential backoff
+cost_tracker.py token counting + USD
+memory.py       inter-agent scratchpad
+message_bus.py  agent conversation log
+exceptions.py   domain errors + FastAPI handlers
+rate_limiter.py per-IP rate limiter middleware
+orchestrator.py end-to-end pipeline (fast + full modes)
+main.py         FastAPI application
+```
