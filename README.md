@@ -143,3 +143,9 @@ rate_limiter.py per-IP rate limiter middleware
 orchestrator.py end-to-end pipeline (fast + full modes)
 main.py         FastAPI application
 ```
+
+## Live Project Guide
+
+Explore the agent pipeline, DAG execution model, tools, endpoints, cost controls and verified local setup steps at **https://kanizmadix.github.io/ai-multi-agent-planner/**.
+
+The hosted page is a static project overview. To execute agent runs, clone this repository and run the FastAPI application with your own `ANTHROPIC_API_KEY`; no private key is embedded in the hosted page.
