@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import List, Optional
 
 import anthropic
 
@@ -27,11 +26,11 @@ class ReviserAgent:
     def run(
         self,
         goal: str,
-        previous_steps: List[Step],
+        previous_steps: list[Step],
         *,
         run_id: str,
-        critique: Optional[CritiqueOutput] = None,
-        validator: Optional[ValidatorOutput] = None,
+        critique: CritiqueOutput | None = None,
+        validator: ValidatorOutput | None = None,
     ) -> RevisionOutput:
         system_prompt = load_prompt("reviser")
         plan_json = json.dumps([s.model_dump() for s in previous_steps], indent=2)

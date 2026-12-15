@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -15,8 +15,8 @@ def test_calculator_basic():
 
 
 def test_calculator_rejects_unsafe():
-    from tools import calculator
     from exceptions import ToolError
+    from tools import calculator
     with pytest.raises(ToolError):
         calculator("__import__('os').system('ls')")
 
@@ -31,6 +31,7 @@ def test_current_time_returns_iso():
 def test_file_write_then_read(tmp_path, monkeypatch):
     monkeypatch.setenv("WORKSPACE_DIR", str(tmp_path))
     import importlib
+
     import tools as t
     importlib.reload(t)
     res = t.file_write("hello.txt", "world")
@@ -42,6 +43,7 @@ def test_file_write_then_read(tmp_path, monkeypatch):
 def test_file_read_blocks_escape(tmp_path, monkeypatch):
     monkeypatch.setenv("WORKSPACE_DIR", str(tmp_path))
     import importlib
+
     import tools as t
     importlib.reload(t)
     from exceptions import ToolError
@@ -52,6 +54,7 @@ def test_file_read_blocks_escape(tmp_path, monkeypatch):
 def test_list_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("WORKSPACE_DIR", str(tmp_path))
     import importlib
+
     import tools as t
     importlib.reload(t)
     t.file_write("a.txt", "x")
@@ -77,8 +80,8 @@ def test_web_fetch_strips_html():
 
 
 def test_web_fetch_rejects_non_http():
-    from tools import web_fetch
     from exceptions import ToolError
+    from tools import web_fetch
     with pytest.raises(ToolError):
         web_fetch("ftp://example.com")
 

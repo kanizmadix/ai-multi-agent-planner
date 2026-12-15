@@ -25,19 +25,16 @@ import sqlite3
 import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from config import settings
 from logger import get_logger
 from models import (
     AgentMessage,
     CostBreakdown,
-    ExecutorOutput,
     RunState,
-    Step,
     ToolCall,
     ToolResult,
-    ValidatorOutput,
 )
 
 log = get_logger(__name__)
@@ -47,7 +44,7 @@ log = get_logger(__name__)
 # ---------------------------------------------------------------------------
 
 _lock = threading.Lock()
-_conn: Optional[sqlite3.Connection] = None
+_conn: sqlite3.Connection | None = None
 
 
 def _db_path() -> str:
@@ -238,7 +235,7 @@ def persist_run(state: RunState) -> None:
             )
 
 
-def load_run(run_id: str) -> Optional[RunState]:
+def load_run(run_id: str) -> RunState | None:
     conn = get_conn()
     row = conn.execute(
         "SELECT state_json FROM runs WHERE run_id = ?", (run_id,)
@@ -249,14 +246,14 @@ def load_run(run_id: str) -> Optional[RunState]:
 
 
 def list_runs(
-    status: Optional[str] = None,
-    since: Optional[str] = None,
+    status: str | None = None,
+    since: str | None = None,
     limit: int = 50,
     offset: int = 0,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     conn = get_conn()
     q = "SELECT run_id, goal, mode, status, created_at, updated_at FROM runs WHERE 1=1"
-    args: List[Any] = []
+    args: list[Any] = []
     if status:
         q += " AND status = ?"
         args.append(status)
@@ -298,14 +295,14 @@ def save_message(msg: AgentMessage) -> None:
         )
 
 
-def get_run_messages(run_id: str) -> List[Dict[str, Any]]:
+def get_run_messages(run_id: str) -> list[dict[str, Any]]:
     conn = get_conn()
     rows = conn.execute(
         "SELECT sender, receiver, kind, content, ts FROM run_messages "
         "WHERE run_id = ? ORDER BY id ASC",
         (run_id,),
     ).fetchall()
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []
     for r in rows:
         d = dict(r)
         try:
@@ -378,7 +375,7 @@ def get_run_costs(run_id: str) -> CostBreakdown:
 
 def save_tool_use(
     run_id: str,
-    step_id: Optional[int],
+    step_id: int | None,
     call: ToolCall,
     result: ToolResult,
 ) -> None:
@@ -404,7 +401,7 @@ def save_tool_use(
         )
 
 
-def get_run_tool_uses(run_id: str) -> List[Dict[str, Any]]:
+def get_run_tool_uses(run_id: str) -> list[dict[str, Any]]:
     conn = get_conn()
     rows = conn.execute(
         "SELECT step_id, tool_name, arguments, output, ok, error, duration_ms, ts "

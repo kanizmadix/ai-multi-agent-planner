@@ -18,9 +18,7 @@ agent input/output is logged on the message bus.
 from __future__ import annotations
 
 import asyncio
-import logging
 import uuid
-from typing import Dict, List, Optional
 
 from agents import (
     CriticAgent,
@@ -53,7 +51,7 @@ from storage import persist_run, save_tool_use
 logger = get_logger(__name__)
 
 # Shared in-memory store. Kept for backward compatibility with the SSE endpoint.
-RUN_STORE: Dict[str, RunState] = {}
+RUN_STORE: dict[str, RunState] = {}
 
 
 class Orchestrator:
@@ -71,7 +69,7 @@ class Orchestrator:
     # Public API
     # ------------------------------------------------------------------
 
-    def create_run(self, goal: str, mode: str = "fast", tools_enabled: Optional[List[str]] = None) -> str:
+    def create_run(self, goal: str, mode: str = "fast", tools_enabled: list[str] | None = None) -> str:
         run_id = str(uuid.uuid4())
         state = RunState(run_id=run_id, goal=goal, status="pending", mode=mode)
         state.cost.run_id = run_id
@@ -170,7 +168,7 @@ class Orchestrator:
         self._update(state, status="researching")
         emit(run_id, "orchestrator", "researcher", {"goal": state.goal})
 
-        def _on_tool(call: ToolCall, result: ToolResult, step_id: Optional[int] = None) -> None:
+        def _on_tool(call: ToolCall, result: ToolResult, step_id: int | None = None) -> None:
             state.tool_calls.append(call)
             state.tool_results.append(result)
             try:
@@ -320,7 +318,7 @@ class Orchestrator:
         self._touch(state)
         return True
 
-    def replay(self, run_id: str) -> Optional[str]:
+    def replay(self, run_id: str) -> str | None:
         state = RUN_STORE.get(run_id)
         if state is None:
             return None

@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Callable, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 import anthropic
 
@@ -98,8 +99,8 @@ class ExecutorAgent:
         input_data: dict[str, Any],
         *,
         run_id: str,
-        tools_enabled: Optional[List[str]] = None,
-        on_tool_call: Optional[Callable[[ToolCall, ToolResult], None]] = None,
+        tools_enabled: list[str] | None = None,
+        on_tool_call: Callable[[ToolCall, ToolResult], None] | None = None,
     ) -> dict[str, Any]:
         """Run with the Anthropic tool-use loop, allowing the model to call tools."""
         executor_input = ExecutorInput(**input_data)
@@ -107,9 +108,9 @@ class ExecutorAgent:
         system_prompt = load_prompt("executor")
 
         tool_specs = anthropic_tools(tools_enabled or list(TOOLS.keys()))
-        tool_calls_made: List[ToolCall] = []
+        tool_calls_made: list[ToolCall] = []
 
-        messages: List[dict[str, Any]] = [{
+        messages: list[dict[str, Any]] = [{
             "role": "user",
             "content": (
                 f"Overall goal: {executor_input.goal}\n\n"
@@ -119,7 +120,7 @@ class ExecutorAgent:
             ),
         }]
 
-        for hop in range(self.MAX_TOOL_HOPS):
+        for _ in range(self.MAX_TOOL_HOPS):
             response = with_retry(self._client.messages.create, op_name="executor.tools")(
                 model=self.MODEL,
                 max_tokens=2048,

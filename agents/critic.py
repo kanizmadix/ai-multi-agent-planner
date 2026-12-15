@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, List
+from typing import Any
 
 import anthropic
 
@@ -25,7 +25,7 @@ class CriticAgent:
     def __init__(self) -> None:
         self._client = anthropic.Anthropic()
 
-    def run(self, goal: str, steps: List[Step], *, run_id: str) -> CritiqueOutput:
+    def run(self, goal: str, steps: list[Step], *, run_id: str) -> CritiqueOutput:
         system_prompt = load_prompt("critic")
         plan_json = json.dumps([s.model_dump() for s in steps], indent=2)
         user_message = (

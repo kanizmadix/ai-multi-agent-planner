@@ -11,7 +11,6 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Deque, Dict
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -23,7 +22,7 @@ from logger import get_logger
 log = get_logger(__name__)
 
 _LOCK = threading.Lock()
-_HISTORY: Dict[str, Deque[float]] = defaultdict(deque)
+_HISTORY: dict[str, deque[float]] = defaultdict(deque)
 _WINDOW_S = 60.0
 
 

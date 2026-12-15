@@ -10,17 +10,17 @@ bus / storage layer.
 from __future__ import annotations
 
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from logger import get_logger
 
 log = get_logger(__name__)
 
 _LOCK = threading.RLock()
-_STORE: Dict[str, Dict[str, Any]] = {}
+_STORE: dict[str, dict[str, Any]] = {}
 
 
-def get_memory(run_id: str) -> Dict[str, Any]:
+def get_memory(run_id: str) -> dict[str, Any]:
     """Return (and lazily create) the scratchpad dict for a run."""
     with _LOCK:
         if run_id not in _STORE:
@@ -28,13 +28,13 @@ def get_memory(run_id: str) -> Dict[str, Any]:
         return _STORE[run_id]
 
 
-def add_fact(run_id: str, fact: str, source: Optional[str] = None) -> None:
+def add_fact(run_id: str, fact: str, source: str | None = None) -> None:
     mem = get_memory(run_id)
     mem["_facts"].append({"fact": fact, "source": source})
     log.debug("memory:add_fact", extra={"run_id": run_id, "n_facts": len(mem["_facts"])})
 
 
-def get_facts(run_id: str) -> List[Dict[str, Any]]:
+def get_facts(run_id: str) -> list[dict[str, Any]]:
     return list(get_memory(run_id)["_facts"])
 
 
@@ -50,7 +50,7 @@ def get_note(run_id: str, key: str, default: Any = None) -> Any:
 def render_for_prompt(run_id: str, max_chars: int = 2000) -> str:
     """Pretty-print the scratchpad as a string suitable for injection into a prompt."""
     mem = get_memory(run_id)
-    lines: List[str] = []
+    lines: list[str] = []
     facts = mem.get("_facts", [])
     if facts:
         lines.append("Known facts:")

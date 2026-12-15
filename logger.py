@@ -18,21 +18,21 @@ import json
 import logging
 import sys
 from contextvars import ContextVar
-from datetime import datetime, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from config import settings
 
-_run_id_ctx: ContextVar[Optional[str]] = ContextVar("run_id", default=None)
-_agent_ctx: ContextVar[Optional[str]] = ContextVar("agent", default=None)
+_run_id_ctx: ContextVar[str | None] = ContextVar("run_id", default=None)
+_agent_ctx: ContextVar[str | None] = ContextVar("agent", default=None)
 
 
-def bind_run_id(run_id: Optional[str]) -> None:
+def bind_run_id(run_id: str | None) -> None:
     """Attach a run_id to the current async/thread context."""
     _run_id_ctx.set(run_id)
 
 
-def bind_agent(agent: Optional[str]) -> None:
+def bind_agent(agent: str | None) -> None:
     """Attach an agent name to the current async/thread context."""
     _agent_ctx.set(agent)
 
@@ -42,7 +42,7 @@ class JsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:  # noqa: D401
         payload: dict[str, Any] = {
-            "ts": datetime.now(timezone.utc).isoformat(),
+            "ts": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "msg": record.getMessage(),

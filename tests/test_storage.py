@@ -6,8 +6,11 @@ import importlib
 
 
 def _fresh():
-    import config; importlib.reload(config)
-    import storage; importlib.reload(storage)
+    import config
+    import storage
+
+    importlib.reload(config)
+    importlib.reload(storage)
     return storage
 
 
