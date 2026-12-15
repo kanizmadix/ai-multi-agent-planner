@@ -12,11 +12,11 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 
 from agents import AGENT_DESCRIPTIONS
 from cost_tracker import get_breakdown
@@ -123,8 +123,8 @@ async def stream_status(run_id: str) -> StreamingResponse:
 
 @app.get("/runs")
 async def runs_index(
-    status: Optional[str] = None,
-    since: Optional[str] = None,
+    status: str | None = None,
+    since: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[dict[str, Any]]:

@@ -9,7 +9,7 @@ adjustments. Adjust the constants here if/when pricing changes.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict
+from typing import Any
 
 from logger import get_logger
 from models import CostBreakdown
@@ -88,7 +88,7 @@ def get_run_total(run_id: str) -> float:
     return get_run_costs(run_id).total_usd
 
 
-def get_breakdown_by_agent(run_id: str) -> Dict[str, float]:
+def get_breakdown_by_agent(run_id: str) -> dict[str, float]:
     return get_run_costs(run_id).by_agent
 
 

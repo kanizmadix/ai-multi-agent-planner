@@ -15,7 +15,7 @@ from typing import Any
 
 import anthropic
 
-from models import PlannerInput, PlannerOutput, Step
+from models import PlannerInput, PlannerOutput
 
 logger = logging.getLogger(__name__)
 

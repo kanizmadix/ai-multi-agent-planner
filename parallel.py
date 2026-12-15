@@ -13,7 +13,7 @@ loop stays responsive.
 from __future__ import annotations
 
 import asyncio
-from typing import Awaitable, Callable, Dict, List
+from collections.abc import Awaitable, Callable
 
 from config import settings
 from exceptions import AgentFailure
@@ -27,10 +27,10 @@ log = get_logger(__name__)
 # DAG construction
 # ---------------------------------------------------------------------------
 
-def build_dag(steps: List[Step]) -> List[ParallelGroup]:
+def build_dag(steps: list[Step]) -> list[ParallelGroup]:
     """Return a list of waves; each wave is a set of step ids that can run concurrently."""
-    pending: Dict[int, set[int]] = {s.id: set(s.depends_on) for s in steps}
-    by_id: Dict[int, Step] = {s.id: s for s in steps}
+    pending: dict[int, set[int]] = {s.id: set(s.depends_on) for s in steps}
+    by_id: dict[int, Step] = {s.id: s for s in steps}
 
     # Validate dependencies
     valid_ids = set(by_id.keys())
@@ -39,7 +39,7 @@ def build_dag(steps: List[Step]) -> List[ParallelGroup]:
             if d not in valid_ids:
                 raise AgentFailure("planner", f"step {s.id} depends on unknown step {d}")
 
-    waves: List[ParallelGroup] = []
+    waves: list[ParallelGroup] = []
     level = 0
     while pending:
         ready = sorted([sid for sid, deps in pending.items() if not deps])
@@ -48,7 +48,7 @@ def build_dag(steps: List[Step]) -> List[ParallelGroup]:
         waves.append(ParallelGroup(level=level, step_ids=ready))
         for sid in ready:
             pending.pop(sid)
-        for sid, deps in pending.items():
+        for deps in pending.values():
             deps.difference_update(ready)
         level += 1
 
@@ -65,16 +65,16 @@ def build_dag(steps: List[Step]) -> List[ParallelGroup]:
 
 async def execute_dag(
     run_id: str,
-    steps: List[Step],
+    steps: list[Step],
     runner: Callable[[Step], Awaitable[ExecutorOutput]],
     *,
     max_parallel: int | None = None,
-) -> List[ExecutorOutput]:
+) -> list[ExecutorOutput]:
     """Execute every step honouring the DAG; returns results in step.id order."""
     waves = build_dag(steps)
     sem = asyncio.Semaphore(max_parallel or settings.MAX_PARALLEL_STEPS)
-    by_id: Dict[int, Step] = {s.id: s for s in steps}
-    results: Dict[int, ExecutorOutput] = {}
+    by_id: dict[int, Step] = {s.id: s for s in steps}
+    results: dict[int, ExecutorOutput] = {}
 
     async def _run_one(step: Step) -> ExecutorOutput:
         async with sem:
@@ -99,7 +99,7 @@ async def execute_dag(
             *[_run_one(s) for s in wave_steps],
             return_exceptions=True,
         )
-        for step, out in zip(wave_steps, wave_out):
+        for step, out in zip(wave_steps, wave_out, strict=True):
             if isinstance(out, Exception):
                 log.error(
                     "step failed",

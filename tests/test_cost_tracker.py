@@ -6,9 +6,13 @@ import importlib
 
 
 def _fresh():
-    import config; importlib.reload(config)
-    import storage; importlib.reload(storage)
-    import cost_tracker; importlib.reload(cost_tracker)
+    import config
+    import cost_tracker
+    import storage
+
+    importlib.reload(config)
+    importlib.reload(storage)
+    importlib.reload(cost_tracker)
     return cost_tracker, storage
 
 

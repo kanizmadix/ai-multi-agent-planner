@@ -10,9 +10,9 @@ reviser, tools, costs, parallel execution, message bus, etc.).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Literal
 
+from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Core agent I/O models (planner / executor / validator)
@@ -22,7 +22,7 @@ class Step(BaseModel):
     id: int
     task: str
     description: str
-    depends_on: List[int] = Field(
+    depends_on: list[int] = Field(
         default_factory=list,
         description="IDs of steps this step depends on; empty = no deps.",
     )
@@ -30,11 +30,11 @@ class Step(BaseModel):
 
 class PlannerInput(BaseModel):
     goal: str
-    research: Optional["ResearchOutput"] = None
+    research: ResearchOutput | None = None
 
 
 class PlannerOutput(BaseModel):
-    steps: List[Step]
+    steps: list[Step]
 
 
 class ExecutorInput(BaseModel):
@@ -46,12 +46,12 @@ class ExecutorOutput(BaseModel):
     step_id: int
     result: str
     status: str = "done"
-    tool_calls: List["ToolCall"] = Field(default_factory=list)
+    tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
 class ValidatorInput(BaseModel):
     goal: str
-    results: List[ExecutorOutput]
+    results: list[ExecutorOutput]
 
 
 class ValidatorOutput(BaseModel):
@@ -67,13 +67,13 @@ class ValidatorOutput(BaseModel):
 class ResearchFinding(BaseModel):
     question: str
     answer: str
-    source: Optional[str] = None
+    source: str | None = None
 
 
 class ResearchOutput(BaseModel):
     summary: str
-    findings: List[ResearchFinding] = Field(default_factory=list)
-    open_questions: List[str] = Field(default_factory=list)
+    findings: list[ResearchFinding] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -82,16 +82,16 @@ class ResearchOutput(BaseModel):
 
 class CritiqueOutput(BaseModel):
     score: float = Field(ge=0, le=10)
-    strengths: List[str] = Field(default_factory=list)
-    weaknesses: List[str] = Field(default_factory=list)
-    missing_steps: List[str] = Field(default_factory=list)
-    redundant_steps: List[int] = Field(default_factory=list)
-    risks: List[str] = Field(default_factory=list)
+    strengths: list[str] = Field(default_factory=list)
+    weaknesses: list[str] = Field(default_factory=list)
+    missing_steps: list[str] = Field(default_factory=list)
+    redundant_steps: list[int] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
     needs_revision: bool
 
 
 class RevisionOutput(BaseModel):
-    steps: List[Step]
+    steps: list[Step]
     rationale: str
 
 
@@ -101,17 +101,17 @@ class RevisionOutput(BaseModel):
 
 class ToolCall(BaseModel):
     tool_name: str
-    arguments: Dict[str, Any] = Field(default_factory=dict)
-    call_id: Optional[str] = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    call_id: str | None = None
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
 
 class ToolResult(BaseModel):
     tool_name: str
-    call_id: Optional[str] = None
+    call_id: str | None = None
     ok: bool
     output: Any = None
-    error: Optional[str] = None
+    error: str | None = None
     duration_ms: float = 0.0
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
@@ -121,9 +121,9 @@ class ToolDefinition(BaseModel):
 
     name: str
     description: str
-    parameters: Dict[str, Any]   # JSON-schema dict
+    parameters: dict[str, Any]   # JSON-schema dict
 
-    def to_anthropic(self) -> Dict[str, Any]:
+    def to_anthropic(self) -> dict[str, Any]:
         """Convert to the Anthropic SDK tools= format."""
         return {
             "name": self.name,
@@ -156,7 +156,7 @@ class CostBreakdown(BaseModel):
     output_tokens: int = 0
     cache_creation_input_tokens: int = 0
     cache_read_input_tokens: int = 0
-    by_agent: Dict[str, float] = Field(default_factory=dict)
+    by_agent: dict[str, float] = Field(default_factory=dict)
 
 
 class RunMetrics(BaseModel):
@@ -165,7 +165,7 @@ class RunMetrics(BaseModel):
     n_steps: int = 0
     n_tool_calls: int = 0
     n_retries: int = 0
-    cost: Optional[CostBreakdown] = None
+    cost: CostBreakdown | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -174,14 +174,14 @@ class RunMetrics(BaseModel):
 
 class Dependency(BaseModel):
     step_id: int
-    depends_on: List[int] = Field(default_factory=list)
+    depends_on: list[int] = Field(default_factory=list)
 
 
 class ParallelGroup(BaseModel):
     """A wave of steps that can be executed concurrently."""
 
     level: int
-    step_ids: List[int]
+    step_ids: list[int]
 
 
 # ---------------------------------------------------------------------------
@@ -207,16 +207,16 @@ class RunState(BaseModel):
     goal: str
     status: str = "pending"
     mode: str = "fast"   # "fast" | "full"
-    steps: List[Step] = []
-    results: List[ExecutorOutput] = []
-    research: Optional[ResearchOutput] = None
-    critique: Optional[CritiqueOutput] = None
-    revision: Optional[RevisionOutput] = None
-    validation: Optional[ValidatorOutput] = None
-    tool_calls: List[ToolCall] = Field(default_factory=list)
-    tool_results: List[ToolResult] = Field(default_factory=list)
+    steps: list[Step] = []
+    results: list[ExecutorOutput] = []
+    research: ResearchOutput | None = None
+    critique: CritiqueOutput | None = None
+    revision: RevisionOutput | None = None
+    validation: ValidatorOutput | None = None
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    tool_results: list[ToolResult] = Field(default_factory=list)
     cost: CostBreakdown = Field(default_factory=lambda: CostBreakdown(run_id=""))
-    error: Optional[str] = None
+    error: str | None = None
     cancelled: bool = False
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
@@ -232,7 +232,7 @@ class RunState(BaseModel):
 class RunRequest(BaseModel):
     goal: str
     mode: Literal["fast", "full"] = "fast"
-    tools_enabled: Optional[List[str]] = None
+    tools_enabled: list[str] | None = None
 
 
 class RunResponse(BaseModel):

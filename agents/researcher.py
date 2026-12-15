@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Callable, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 import anthropic
 
 from cost_tracker import record_call
-from models import ResearchFinding, ResearchOutput, ToolCall, ToolResult
+from models import ResearchOutput, ToolCall, ToolResult
 from prompts import load_prompt
 from retry import with_retry
 from tools import TOOLS, anthropic_tools, invoke_tool
@@ -38,14 +39,14 @@ class ResearcherAgent:
         goal: str,
         *,
         run_id: str,
-        tools_enabled: Optional[List[str]] = None,
-        on_tool_call: Optional[Callable[[ToolCall, ToolResult], None]] = None,
+        tools_enabled: list[str] | None = None,
+        on_tool_call: Callable[[ToolCall, ToolResult], None] | None = None,
     ) -> ResearchOutput:
         system_prompt = load_prompt("researcher")
         names = tools_enabled or [t for t in self.DEFAULT_TOOLS if t in TOOLS]
         tool_specs = anthropic_tools(names)
 
-        messages: List[dict[str, Any]] = [{
+        messages: list[dict[str, Any]] = [{
             "role": "user",
             "content": f"Goal: {goal}\n\nResearch any open questions before producing the JSON.",
         }]

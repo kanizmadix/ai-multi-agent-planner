@@ -9,7 +9,6 @@ the codebase imports from a single source of truth.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,7 +25,7 @@ class Settings(BaseSettings):
     )
 
     # ---- Anthropic ---------------------------------------------------------
-    ANTHROPIC_API_KEY: Optional[str] = Field(
+    ANTHROPIC_API_KEY: str | None = Field(
         default=None,
         description="API key for Anthropic SDK; required at runtime.",
     )

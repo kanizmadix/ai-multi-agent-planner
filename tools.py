@@ -24,9 +24,10 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup
@@ -63,7 +64,7 @@ def _safe_path(rel: str) -> Path:
 # Tool implementations
 # ---------------------------------------------------------------------------
 
-def web_fetch(url: str, max_chars: int = 8000) -> Dict[str, Any]:
+def web_fetch(url: str, max_chars: int = 8000) -> dict[str, Any]:
     """Fetch a URL and return cleaned text content."""
     if not (url.startswith("http://") or url.startswith("https://")):
         raise ToolError("web_fetch", "url must start with http:// or https://")
@@ -89,7 +90,7 @@ def web_fetch(url: str, max_chars: int = 8000) -> Dict[str, Any]:
         raise ToolError("web_fetch", f"HTTP error: {e}") from e
 
 
-_AST_OPS: Dict[type, Callable[..., Any]] = {
+_AST_OPS: dict[type, Callable[..., Any]] = {
     ast.Add: op.add,
     ast.Sub: op.sub,
     ast.Mult: op.mul,
@@ -120,7 +121,7 @@ def _safe_eval_node(node: ast.AST) -> float:
     raise ToolError("calculator", f"node {type(node).__name__} not allowed")
 
 
-def calculator(expression: str) -> Dict[str, Any]:
+def calculator(expression: str) -> dict[str, Any]:
     """Safely evaluate a math expression."""
     try:
         tree = ast.parse(expression, mode="eval")
@@ -130,7 +131,7 @@ def calculator(expression: str) -> Dict[str, Any]:
     return {"expression": expression, "value": value}
 
 
-def file_read(path: str) -> Dict[str, Any]:
+def file_read(path: str) -> dict[str, Any]:
     target = _safe_path(path)
     if not target.is_file():
         raise ToolError("file_read", f"file not found: {path}")
@@ -138,14 +139,14 @@ def file_read(path: str) -> Dict[str, Any]:
     return {"path": path, "content": text, "size": target.stat().st_size}
 
 
-def file_write(path: str, content: str) -> Dict[str, Any]:
+def file_write(path: str, content: str) -> dict[str, Any]:
     target = _safe_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return {"path": path, "bytes_written": len(content.encode("utf-8"))}
 
 
-def list_dir(path: str = ".") -> Dict[str, Any]:
+def list_dir(path: str = ".") -> dict[str, Any]:
     target = _safe_path(path)
     if not target.exists():
         raise ToolError("list_dir", f"path not found: {path}")
@@ -161,11 +162,11 @@ def list_dir(path: str = ".") -> Dict[str, Any]:
     return {"path": path, "entries": entries}
 
 
-def current_time() -> Dict[str, Any]:
-    return {"iso": datetime.now(timezone.utc).isoformat(), "epoch": time.time()}
+def current_time() -> dict[str, Any]:
+    return {"iso": datetime.now(UTC).isoformat(), "epoch": time.time()}
 
 
-def python_eval(code: str, timeout: float = 5.0) -> Dict[str, Any]:
+def python_eval(code: str, timeout: float = 5.0) -> dict[str, Any]:
     """Execute short python code in a subprocess with a timeout."""
     try:
         completed = subprocess.run(
@@ -189,7 +190,7 @@ def python_eval(code: str, timeout: float = 5.0) -> Dict[str, Any]:
 # Registry
 # ---------------------------------------------------------------------------
 
-TOOLS: Dict[str, Dict[str, Any]] = {
+TOOLS: dict[str, dict[str, Any]] = {
     "web_fetch": {
         "fn": web_fetch,
         "def": ToolDefinition(
@@ -283,17 +284,17 @@ TOOLS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def list_tools() -> List[ToolDefinition]:
+def list_tools() -> list[ToolDefinition]:
     return [t["def"] for t in TOOLS.values()]
 
 
-def anthropic_tools(names: List[str] | None = None) -> List[Dict[str, Any]]:
+def anthropic_tools(names: list[str] | None = None) -> list[dict[str, Any]]:
     """Return tool defs in the Anthropic SDK shape."""
     selected = names or list(TOOLS.keys())
     return [TOOLS[n]["def"].to_anthropic() for n in selected if n in TOOLS]
 
 
-def invoke_tool(name: str, arguments: Dict[str, Any]) -> ToolResult:
+def invoke_tool(name: str, arguments: dict[str, Any]) -> ToolResult:
     """Dispatch a tool call and return a ToolResult."""
     call = ToolCall(tool_name=name, arguments=arguments)
     if name not in TOOLS:

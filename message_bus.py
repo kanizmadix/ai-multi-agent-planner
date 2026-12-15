@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from logger import get_logger
 from models import AgentMessage
@@ -19,7 +19,7 @@ from storage import get_run_messages, save_message
 log = get_logger(__name__)
 
 _LOCK = threading.RLock()
-_QUEUES: Dict[str, List[AgentMessage]] = defaultdict(list)
+_QUEUES: dict[str, list[AgentMessage]] = defaultdict(list)
 
 
 def emit(
@@ -50,7 +50,7 @@ def emit(
     return msg
 
 
-def history(run_id: str, *, persisted: bool = True) -> List[Dict[str, Any]]:
+def history(run_id: str, *, persisted: bool = True) -> list[dict[str, Any]]:
     """Return the conversation history for a run.
 
     If ``persisted`` is True (default), reads from SQLite so the response
@@ -62,14 +62,14 @@ def history(run_id: str, *, persisted: bool = True) -> List[Dict[str, Any]]:
         return [m.model_dump() for m in _QUEUES.get(run_id, [])]
 
 
-def drain(run_id: str, after_index: int = 0) -> List[AgentMessage]:
+def drain(run_id: str, after_index: int = 0) -> list[AgentMessage]:
     """Return messages emitted after the given index (cursor)."""
     with _LOCK:
         q = _QUEUES.get(run_id, [])
         return list(q[after_index:])
 
 
-def clear(run_id: Optional[str] = None) -> None:
+def clear(run_id: str | None = None) -> None:
     with _LOCK:
         if run_id is None:
             _QUEUES.clear()

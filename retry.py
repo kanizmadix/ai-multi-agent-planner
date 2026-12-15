@@ -11,7 +11,8 @@ from __future__ import annotations
 import functools
 import random
 import time
-from typing import Any, Callable, Tuple, Type
+from collections.abc import Callable
+from typing import Any
 
 import anthropic
 
@@ -22,7 +23,7 @@ from logger import get_logger
 log = get_logger(__name__)
 
 
-_DEFAULT_RETRYABLE: Tuple[Type[BaseException], ...] = (
+_DEFAULT_RETRYABLE: tuple[type[BaseException], ...] = (
     anthropic.RateLimitError,
     anthropic.APIConnectionError,
     anthropic.APITimeoutError,

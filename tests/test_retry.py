@@ -30,8 +30,8 @@ def test_retry_on_rate_limit_then_succeeds():
 
 
 def test_retry_gives_up():
-    from retry import with_retry
     from exceptions import MaxRetriesExceeded
+    from retry import with_retry
 
     err = anthropic.APIConnectionError(request=MagicMock())
     fn = MagicMock(side_effect=err)
