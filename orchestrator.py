@@ -239,10 +239,20 @@ class Orchestrator:
         # 4. Parallel execute (with tools)
         self._update(state, status="executing")
 
+        completed: dict[int, str] = {}
+
         async def _runner(step: Step) -> ExecutorOutput:
             self._check_budget(state)
             if state.cancelled:
                 return ExecutorOutput(step_id=step.id, result="cancelled", status="cancelled")
+
+            for dep in step.depends_on:
+                if dep not in completed:
+                    return ExecutorOutput(
+                        step_id=step.id, status="error",
+                        result=f"Blocked: dependency {dep} did not complete successfully.",
+                    )
+            inputs = {dep: completed[dep] for dep in step.depends_on}
 
             def _wrap_tool(c: ToolCall, r: ToolResult) -> None:
                 _on_tool(c, r, step.id)
@@ -251,12 +261,16 @@ class Orchestrator:
             data = await loop.run_in_executor(
                 None,
                 lambda: self._executor.run_with_tools(
-                    {"step": step.model_dump(), "goal": state.goal},
+                    {"step": step.model_dump(), "goal": state.goal, "dependency_results": inputs},
                     run_id=run_id,
                     on_tool_call=_wrap_tool,
                 ),
             )
             out = ExecutorOutput(**data)
+            if out.step_id != step.id:
+                return ExecutorOutput(step_id=step.id, status="error", result="Executor returned wrong step ID")
+            if out.status == "done":
+                completed[step.id] = out.result
             emit(run_id, "executor", "orchestrator", out.model_dump())
             return out
 
@@ -292,6 +306,7 @@ class Orchestrator:
             self._check_budget(state)
 
             self._update(state, status="executing")
+            completed.clear()  # Revisions may reuse step IDs for different work.
             results = await execute_dag(run_id, state.steps, _runner)
             state.results = results
 
