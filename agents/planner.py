@@ -15,6 +15,7 @@ from typing import Any
 
 import anthropic
 
+from config import settings
 from models import PlannerInput, PlannerOutput
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ Rules you must follow:
 class PlannerAgent:
     """Calls Claude once to produce a structured plan for a given goal."""
 
-    MODEL = "claude-sonnet-4-6"
+    MODEL = settings.MODEL
 
     def __init__(self) -> None:
         self._client = anthropic.Anthropic()
