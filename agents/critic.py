@@ -10,6 +10,7 @@ from typing import Any
 
 import anthropic
 
+from config import settings
 from cost_tracker import record_call
 from models import CritiqueOutput, Step
 from prompts import load_prompt
@@ -19,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class CriticAgent:
-    MODEL = "claude-sonnet-4-6"
+    MODEL = settings.MODEL
     SCORE_THRESHOLD = 7.0   # below this triggers revision
 
     def __init__(self) -> None:

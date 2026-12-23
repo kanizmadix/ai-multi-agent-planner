@@ -9,6 +9,7 @@ import logging
 
 import anthropic
 
+from config import settings
 from cost_tracker import record_call
 from models import CritiqueOutput, RevisionOutput, Step, ValidatorOutput
 from prompts import load_prompt
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class ReviserAgent:
-    MODEL = "claude-sonnet-4-6"
+    MODEL = settings.MODEL
 
     def __init__(self) -> None:
         self._client = anthropic.Anthropic()

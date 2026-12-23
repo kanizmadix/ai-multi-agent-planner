@@ -13,6 +13,7 @@ from typing import Any
 
 import anthropic
 
+from config import settings
 from models import ValidatorInput, ValidatorOutput
 
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ Rules you must follow:
 class ValidatorAgent:
     """Calls Claude once to validate all results against the original goal."""
 
-    MODEL = "claude-sonnet-4-6"
+    MODEL = settings.MODEL
 
     def __init__(self) -> None:
         self._client = anthropic.Anthropic()

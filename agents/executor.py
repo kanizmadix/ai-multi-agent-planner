@@ -19,6 +19,7 @@ from typing import Any
 
 import anthropic
 
+from config import settings
 from cost_tracker import record_call
 from models import ExecutorInput, ExecutorOutput, ToolCall, ToolResult
 from prompts import load_prompt
@@ -54,7 +55,7 @@ Rules you must follow:
 class ExecutorAgent:
     """Executes one step. Defaults to JSON-only mode."""
 
-    MODEL = "claude-sonnet-4-6"
+    MODEL = settings.MODEL
     MAX_TOOL_HOPS = 6
 
     def __init__(self) -> None:
