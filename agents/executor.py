@@ -116,6 +116,7 @@ class ExecutorAgent:
                 f"Overall goal: {executor_input.goal}\n\n"
                 f"Step #{step.id}: {step.task}\n"
                 f"Description: {step.description}\n\n"
+                f"Direct dependency results by step ID: {json.dumps(executor_input.dependency_results)}\n\n"
                 "Execute this step. Use tools if helpful, then return your final JSON."
             ),
         }]

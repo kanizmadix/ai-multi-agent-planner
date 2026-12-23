@@ -40,6 +40,7 @@ class PlannerOutput(BaseModel):
 class ExecutorInput(BaseModel):
     step: Step
     goal: str
+    dependency_results: dict[int, str] = Field(default_factory=dict)
 
 
 class ExecutorOutput(BaseModel):
